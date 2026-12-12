@@ -4,7 +4,8 @@
 export LC_ALL="C"
 export ALLOW_MISSING_DEPENDENCIES=true
 export FOX_BUILD_DEVICE="gta7lite"
-export TARGET_DEVICE_ALT="gta7lite,SM-T225"
+export FOX_DEVICE_MODEL="SM-T225"
+export FOX_TARGET_DEVICES="gta7lite,SM-T225"
 
 export FOX_BUILD_TYPE="${FOX_BUILD_TYPE:-Unofficial}"
 export OF_MAINTAINER="${OF_MAINTAINER:-Community}"
@@ -21,8 +22,9 @@ export FOX_RECOVERY_SYSTEM_PARTITION="/dev/block/mapper/system"
 export FOX_RECOVERY_VENDOR_PARTITION="/dev/block/mapper/vendor"
 
 # Keep image compact for 37 MB recovery partition (38797312 bytes)
-export FOX_USE_LZMA_COMPRESSION=1
+export OF_USE_LZMA_COMPRESSION=1
 export FOX_DELETE_AROMAFM=1
+export FOX_EXCLUDE_NANO_EDITOR=1
 export FOX_DRASTIC_SIZE_REDUCTION="${FOX_DRASTIC_SIZE_REDUCTION:-0}"
 
 # Features and binaries
@@ -45,8 +47,10 @@ export OF_STATUS_INDENT_RIGHT=24
 export OF_HIDE_NOTCH=0
 export OF_ALLOW_DISABLE_NAVBAR=0
 export OF_FLASHLIGHT_ENABLE=0
+export OF_USE_SAMSUNG_HAPTICS=1
 
-# Compatibility / anti-rollback
+# Compatibility / anti-rollback (non-MIUI Samsung device)
+export OF_DISABLE_OTA_MENU=1
 export OF_NO_TREBLE_COMPATIBILITY_CHECK=1
 export OF_NO_MIUI_PATCH_WARNING=1
 export OF_DONT_PATCH_ENCRYPTED_DEVICE=1

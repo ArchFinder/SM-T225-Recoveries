@@ -118,7 +118,16 @@ jobs:
           set +e +u
           source build/envsetup.sh
           lunch twrp_gta7lite-eng || exit 1
-          mka adbd recoveryimage || exit 1
+          mka adbd recoveryimage 2>&1 | tee "${GITHUB_WORKSPACE}/orangefox_build.log"
+          exit "${PIPESTATUS[0]}"
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: orangefox-build-log-${{ github.run_number }}
+          path: orangefox_build.log
+          if-no-files-found: ignore
 
       - name: Collect OrangeFox artifacts & checksums
         run: |
