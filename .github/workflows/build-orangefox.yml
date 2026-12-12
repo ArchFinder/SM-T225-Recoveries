@@ -48,7 +48,7 @@ on:
       publish_release:
         description: 'Publish artifacts to a GitHub Release'
         required: true
-        default: false
+        default: true
         type: boolean
 
 jobs:
@@ -190,7 +190,7 @@ jobs:
 
       - name: Publish GitHub Release
         if: ${{ inputs.publish_release }}
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: orangefox-r12-${{ github.run_number }}
           name: OrangeFox R12 SM-T225 (gta7lite) #${{ github.run_number }}

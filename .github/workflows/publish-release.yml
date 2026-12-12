@@ -1,0 +1,50 @@
+name: Publish Release from Run
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Workflow Run ID (from the Actions URL)'
+        required: true
+        type: string
+      tag_name:
+        description: 'Release tag name (e.g. orangefox-r12-v1 or twrp-v1)'
+        required: true
+        type: string
+      release_name:
+        description: 'Release title'
+        required: true
+        type: string
+      prerelease:
+        description: 'Mark release as pre-release'
+        required: true
+        default: true
+        type: boolean
+
+jobs:
+  publish:
+    name: Promote Artifacts to GitHub Release
+    runs-on: ubuntu-22.04
+    permissions:
+      actions: read
+      contents: write
+
+    steps:
+      - name: Download artifacts from run ${{ inputs.run_id }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p raw_assets upload_assets
+          gh run download "${{ inputs.run_id }}" --repo "${{ github.repository }}" --dir raw_assets
+          find raw_assets -type f -exec cp -f {} upload_assets/ \;
+          ls -lh upload_assets/
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ inputs.tag_name }}
+          name: ${{ inputs.release_name }}
+          draft: false
+          prerelease: ${{ inputs.prerelease }}
+          generate_release_notes: true
+          files: upload_assets/*
