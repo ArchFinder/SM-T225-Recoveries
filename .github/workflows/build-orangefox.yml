@@ -1,0 +1,160 @@
+name: Build OrangeFox R12 (SM-T225 / gta7lite)
+
+on:
+  workflow_dispatch:
+    inputs:
+      fox_branch:
+        description: 'OrangeFox manifest branch'
+        required: true
+        default: '12.1'
+        type: choice
+        options:
+          - '12.1'
+          - '14.1'
+      build_type:
+        description: 'OrangeFox build type'
+        required: true
+        default: 'Unofficial'
+        type: choice
+        options:
+          - Unofficial
+          - Beta
+          - Stable
+      maintainer:
+        description: 'Maintainer name shown in OrangeFox'
+        required: true
+        default: 'Community'
+        type: string
+      drastic_size_reduction:
+        description: 'Enable FOX_DRASTIC_SIZE_REDUCTION (if recovery exceeds 37 MB)'
+        required: true
+        default: false
+        type: boolean
+      build_kernel:
+        description: 'Compile fresh One UI 6 / EYE4 kernel from source (recommended)'
+        required: true
+        default: true
+        type: boolean
+      kernel_repo:
+        description: 'Kernel git repository URL'
+        required: true
+        default: 'https://github.com/gta7lite/android_kernel_samsung_mt6765.git'
+        type: string
+      kernel_branch:
+        description: 'Kernel git branch'
+        required: true
+        default: 'lineage-23.0'
+        type: string
+      publish_release:
+        description: 'Publish artifacts to a GitHub Release'
+        required: true
+        default: false
+        type: boolean
+
+jobs:
+  build-orangefox:
+    name: Build OrangeFox R12 for SM-T225
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+
+    env:
+      DEVICE_REL_PATH: device/samsung/gta7lite
+
+    steps:
+      - name: Checkout device tree
+        uses: actions/checkout@v4
+
+      - name: Free runner disk space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: Setup build environment and swap
+        run: bash .github/scripts/setup_runner.sh fox_build
+
+      - name: Sync OrangeFox R12 manifest (${{ inputs.fox_branch }})
+        run: |
+          SYNC_DIR="${RUNNER_TEMP}/fox-sync"
+          rm -rf "${SYNC_DIR}"
+          git clone https://gitlab.com/OrangeFox/sync.git "${SYNC_DIR}"
+          cd "${SYNC_DIR}"
+          bash ./orangefox_sync.sh --branch "${{ inputs.fox_branch }}" --path "${MANIFEST_DIR}"
+          rm -rf "${MANIFEST_DIR}/prebuilts/clang/host/darwin-x86"
+          df -h / /mnt
+
+      - name: Copy device tree into manifest
+        run: |
+          rm -rf "${MANIFEST_DIR}/${DEVICE_REL_PATH}"
+          mkdir -p "$(dirname "${MANIFEST_DIR}/${DEVICE_REL_PATH}")"
+          rsync -a --exclude='.git' --exclude='.github' "${GITHUB_WORKSPACE}/" "${MANIFEST_DIR}/${DEVICE_REL_PATH}/"
+          chmod +x "${MANIFEST_DIR}/${DEVICE_REL_PATH}/mkbootimg"
+
+      - name: Build updated kernel from source
+        if: ${{ inputs.build_kernel }}
+        run: |
+          bash "${GITHUB_WORKSPACE}/.github/scripts/build_kernel.sh" \
+            "${MANIFEST_DIR}" \
+            "${MANIFEST_DIR}/${DEVICE_REL_PATH}" \
+            "${{ inputs.kernel_repo }}" \
+            "${{ inputs.kernel_branch }}" \
+            "gta7lite_defconfig"
+
+      - name: Compile OrangeFox R12 recovery
+        run: |
+          cd "${MANIFEST_DIR}"
+          export FOX_BUILD_TYPE="${{ inputs.build_type }}"
+          export OF_MAINTAINER="${{ inputs.maintainer }}"
+          if [ "${{ inputs.drastic_size_reduction }}" = "true" ]; then
+            export FOX_DRASTIC_SIZE_REDUCTION=1
+          fi
+          source "${MANIFEST_DIR}/${DEVICE_REL_PATH}/fox_env.sh"
+          set +u
+          source build/envsetup.sh
+          lunch twrp_gta7lite-eng
+          mka adbd recoveryimage
+
+      - name: Collect OrangeFox artifacts & checksums
+        run: |
+          OUT_PROD="${MANIFEST_DIR}/out/target/product/gta7lite"
+          STAGE="${GITHUB_WORKSPACE}/build_artifacts/orangefox"
+          mkdir -p "${STAGE}"
+          shopt -s nullglob
+          for f in "${OUT_PROD}"/OrangeFox-*.zip "${OUT_PROD}"/OrangeFox-*.img "${OUT_PROD}"/OrangeFox-*.tar "${OUT_PROD}"/OrangeFox-*.md5; do
+            cp -f "${f}" "${STAGE}/"
+          done
+          if [ -z "$(ls -A "${STAGE}")" ]; then
+            echo "::warning::No OrangeFox-* files matched; falling back to recovery.img / recovery.tar"
+            cp -f "${OUT_PROD}/recovery.img" "${STAGE}/OrangeFox-gta7lite-SM-T225.img"
+            if [ -f "${OUT_PROD}/recovery.tar" ]; then
+              cp -f "${OUT_PROD}/recovery.tar" "${STAGE}/OrangeFox-gta7lite-SM-T225.tar"
+            fi
+          fi
+          (cd "${STAGE}" && sha256sum * > sha256sums.txt)
+          ls -lh "${STAGE}"
+
+      - name: Upload OrangeFox build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: OrangeFox-R12-SM-T225-gta7lite-${{ github.run_number }}
+          path: build_artifacts/
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: ${{ inputs.publish_release }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: orangefox-r12-${{ github.run_number }}
+          name: OrangeFox R12 SM-T225 (gta7lite) #${{ github.run_number }}
+          draft: false
+          prerelease: true
+          generate_release_notes: true
+          files: |
+            build_artifacts/orangefox/*
+            build_artifacts/kernel/*
