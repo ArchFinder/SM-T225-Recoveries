@@ -1,0 +1,179 @@
+name: Build PBRP (SM-T225 / gta7lite)
+
+on:
+  workflow_dispatch:
+    inputs:
+      pbrp_branch:
+        description: 'PBRP manifest branch'
+        required: true
+        default: 'android-12.1'
+        type: choice
+        options:
+          - android-12.1
+          - android-14.0
+      build_kernel:
+        description: 'Use cached or compile fresh One UI 6 / EYE4 kernel from source'
+        required: true
+        default: true
+        type: boolean
+      kernel_repo:
+        description: 'Kernel git repository URL'
+        required: true
+        default: 'https://github.com/gta7lite/android_kernel_samsung_mt6765.git'
+        type: string
+      kernel_branch:
+        description: 'Kernel git branch'
+        required: true
+        default: 'lineage-23.0'
+        type: string
+      publish_release:
+        description: 'Publish artifacts to a GitHub Release'
+        required: true
+        default: true
+        type: boolean
+
+jobs:
+  build-pbrp:
+    name: Build PBRP for SM-T225
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+
+    env:
+      DEVICE_REL_PATH: device/samsung/gta7lite
+
+    steps:
+      - name: Checkout device tree
+        uses: actions/checkout@v7
+
+      - name: Free runner disk space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          preinstalled-runtimes: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: Setup build environment and swap
+        run: bash .github/scripts/setup_runner.sh pbrp_build
+
+      - name: Sync PBRP manifest (${{ inputs.pbrp_branch }})
+        run: |
+          cd "${MANIFEST_DIR}"
+          repo init --depth=1 -u https://github.com/PitchBlackRecoveryProject/manifest_pb.git -b "${{ inputs.pbrp_branch }}"
+          repo sync -c -j"$(nproc)" --force-sync --no-clone-bundle --no-tags
+          rm -rf prebuilts/clang/host/darwin-x86
+          df -h / /mnt
+
+      - name: Copy device tree into manifest
+        run: |
+          rm -rf "${MANIFEST_DIR}/${DEVICE_REL_PATH}"
+          mkdir -p "$(dirname "${MANIFEST_DIR}/${DEVICE_REL_PATH}")"
+          rsync -a --exclude='.git' --exclude='.github' "${GITHUB_WORKSPACE}/" "${MANIFEST_DIR}/${DEVICE_REL_PATH}/"
+          chmod +x "${MANIFEST_DIR}/${DEVICE_REL_PATH}/mkbootimg"
+
+      - name: Resolve kernel commit SHA
+        if: ${{ inputs.build_kernel }}
+        id: kernel_ref
+        run: |
+          SHA="$(git ls-remote "${{ inputs.kernel_repo }}" "refs/heads/${{ inputs.kernel_branch }}" "refs/tags/${{ inputs.kernel_branch }}" | awk '{print $1}' | head -n 1)"
+          if [ -z "${SHA}" ]; then
+            SHA="head-$(date +%Y%m%d)"
+          fi
+          REPO_TAG="$(printf '%s' "${{ inputs.kernel_repo }}" | sha256sum | cut -c1-12)"
+          echo "sha=${SHA}" >> "${GITHUB_OUTPUT}"
+          echo "key=gta7lite-kernel-${REPO_TAG}-${{ inputs.kernel_branch }}-${SHA}" >> "${GITHUB_OUTPUT}"
+
+      - name: Restore cached kernel
+        if: ${{ inputs.build_kernel }}
+        id: kernel_cache
+        uses: actions/cache/restore@v6
+        with:
+          path: build_artifacts/kernel
+          key: ${{ steps.kernel_ref.outputs.key }}
+
+      - name: Use cached kernel or build from source
+        if: ${{ inputs.build_kernel }}
+        run: |
+          if [ "${{ steps.kernel_cache.outputs.cache-hit }}" = "true" ] && [ -f build_artifacts/kernel/Image.gz ] && [ -f build_artifacts/kernel/DTB ]; then
+            echo "Using cached kernel (${{ steps.kernel_ref.outputs.sha }})"
+            cp -f build_artifacts/kernel/Image.gz "${MANIFEST_DIR}/${DEVICE_REL_PATH}/prebuilt/Image.gz"
+            cp -f build_artifacts/kernel/DTB "${MANIFEST_DIR}/${DEVICE_REL_PATH}/prebuilt/DTB"
+          else
+            bash "${GITHUB_WORKSPACE}/.github/scripts/build_kernel.sh" \
+              "${MANIFEST_DIR}" \
+              "${MANIFEST_DIR}/${DEVICE_REL_PATH}" \
+              "${{ inputs.kernel_repo }}" \
+              "${{ inputs.kernel_branch }}" \
+              "gta7lite_defconfig"
+          fi
+
+      - name: Save compiled kernel to cache
+        if: ${{ inputs.build_kernel && steps.kernel_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: build_artifacts/kernel
+          key: ${{ steps.kernel_ref.outputs.key }}
+
+      - name: Compile PBRP recovery
+        run: |
+          cd "${MANIFEST_DIR}"
+          if [ -f vendor/utils/pb_devices.json ]; then
+            cp -f vendor/utils/pb_devices.json /tmp/pb_devices.json
+          fi
+          export LC_ALL="C"
+          export ALLOW_MISSING_DEPENDENCIES=true
+          set +e +u
+          source build/envsetup.sh
+          lunch twrp_gta7lite-eng || exit 1
+          mka pbrp 2>&1 | tee "${GITHUB_WORKSPACE}/pbrp_build.log"
+          exit "${PIPESTATUS[0]}"
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pbrp-build-log-${{ github.run_number }}
+          path: pbrp_build.log
+          if-no-files-found: ignore
+
+      - name: Collect PBRP artifacts & checksums
+        run: |
+          OUT_PROD="${MANIFEST_DIR}/out/target/product/gta7lite"
+          STAGE="${GITHUB_WORKSPACE}/build_artifacts/pbrp"
+          mkdir -p "${STAGE}"
+          cp -f "${OUT_PROD}/recovery.img" "${STAGE}/PBRP-gta7lite-SM-T225.img"
+          if [ -f "${OUT_PROD}/recovery.tar" ]; then
+            cp -f "${OUT_PROD}/recovery.tar" "${STAGE}/PBRP-gta7lite-SM-T225.tar"
+          else
+            tar -C "${OUT_PROD}" -H ustar -c recovery.img > "${STAGE}/PBRP-gta7lite-SM-T225.tar"
+          fi
+          shopt -s nullglob
+          for f in "${OUT_PROD}"/PBRP-*.zip; do
+            cp -f "${f}" "${STAGE}/"
+          done
+          (cd "${STAGE}" && sha256sum * > sha256sums.txt)
+          ls -lh "${STAGE}"
+
+      - name: Upload PBRP build artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: PBRP-SM-T225-gta7lite-${{ github.run_number }}
+          path: build_artifacts/
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: ${{ inputs.publish_release }}
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: pbrp-${{ github.run_number }}
+          name: PBRP SM-T225 (gta7lite) #${{ github.run_number }}
+          draft: false
+          prerelease: true
+          generate_release_notes: true
+          files: |
+            build_artifacts/pbrp/*
+            build_artifacts/kernel/*
