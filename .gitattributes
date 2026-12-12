@@ -9,3 +9,5 @@
 *.prop text eol=lf
 mkbootimg binary
 prebuilt/* binary
+stock-fastbootd/magiskboot binary
+stock-fastbootd/vbmeta_disabled_R.tar binary

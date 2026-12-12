@@ -72,7 +72,7 @@ jobs:
         run: |
           rm -rf "${MANIFEST_DIR}/${DEVICE_REL_PATH}"
           mkdir -p "$(dirname "${MANIFEST_DIR}/${DEVICE_REL_PATH}")"
-          rsync -a --exclude='.git' --exclude='.github' "${GITHUB_WORKSPACE}/" "${MANIFEST_DIR}/${DEVICE_REL_PATH}/"
+          rsync -a --exclude='.git' --exclude='.github' --exclude='stock-fastbootd' "${GITHUB_WORKSPACE}/" "${MANIFEST_DIR}/${DEVICE_REL_PATH}/"
           chmod +x "${MANIFEST_DIR}/${DEVICE_REL_PATH}/mkbootimg"
 
       - name: Resolve kernel commit SHA

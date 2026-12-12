@@ -1,0 +1,8 @@
+stock-fastbootd/*.pem
+stock-fastbootd/*.img
+stock-fastbootd/*.lz4
+stock-fastbootd/*.bin
+stock-fastbootd/unpack/
+stock-fastbootd/output/
+build_artifacts/
+*_build.log

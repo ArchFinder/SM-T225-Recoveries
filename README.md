@@ -14,6 +14,7 @@ Open the **Actions** tab on GitHub and run any workflow via **Run workflow** (`p
 - **Build OrangeFox R12 (SM-T225 / gta7lite)** -> `OrangeFox-*.zip`, `.img`, Odin `.tar`, and `sha256sums.txt`.
 - **Build PBRP (SM-T225 / gta7lite)** -> `PBRP-*.zip`, `.img`, Odin `.tar`, and `sha256sums.txt`.
 - **Build SHRP (SM-T225 / gta7lite)** -> `SHRP_*.zip`, `SHRP_AddonRescue_*.zip`, `.img`, Odin `.tar`, and `sha256sums.txt`.
+- **stock fastbootd** -> patches a stock Samsung `recovery.img(.lz4)` or `vendor_boot.img(.lz4)` from URL (using the merged tools in [`stock-fastbootd/`](stock-fastbootd/)) to enable fastbootd, outputs `fastbootd-*.tar.md5`, raw `.img`, `vbmeta_disabled_R.tar`, and `sha256sums.txt`.
 - **Publish Release from Run** -> promotes artifacts from an earlier Actions run into a GitHub Release without rebuilding.
 
 ## Flashing Notes (`SM-T225` / `T225XXSBEYE4`)

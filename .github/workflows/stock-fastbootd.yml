@@ -1,0 +1,99 @@
+name: stock fastbootd
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_image:
+        description: 'Stock image type to patch'
+        required: true
+        default: 'recovery'
+        type: choice
+        options:
+          - recovery
+          - vendor_boot
+      IMAGE_URL:
+        description: 'Direct download URL to stock recovery.img(.lz4) or vendor_boot.img(.lz4)'
+        required: true
+        type: string
+      publish_release:
+        description: 'Publish patched image to a GitHub Release'
+        required: true
+        default: true
+        type: boolean
+
+jobs:
+  patch-stock-fastbootd:
+    name: Patch stock ${{ inputs.target_image }} for fastbootd
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends ca-certificates curl file lz4 openssl python3 tar wget
+
+      - name: Download stock image
+        run: |
+          cd stock-fastbootd
+          chmod +x avbtool magiskboot script1.sh script2.sh
+          wget -O "${{ inputs.target_image }}.img" "${{ inputs.IMAGE_URL }}"
+          ls -lh "${{ inputs.target_image }}.img"
+
+      - name: Unpack and patch for fastbootd
+        run: |
+          cd stock-fastbootd
+          ./script1.sh "${{ inputs.target_image }}.img"
+          ./script2.sh || true
+          if [ ! -f r-patched.img ]; then
+            echo "::error::r-patched.img was not produced by script2.sh"
+            exit 1
+          fi
+
+      - name: Sign and package Odin .tar.md5
+        run: |
+          cd stock-fastbootd
+          if [ "${{ inputs.target_image }}" = "recovery" ]; then
+            python3 avbtool extract_public_key --key phh.pem --output phh.pub.bin
+            python3 avbtool add_hash_footer \
+              --partition_name recovery \
+              --partition_size "$(wc -c < r.img)" \
+              --image r-patched.img \
+              --key phh.pem \
+              --algorithm SHA256_RSA4096
+          fi
+          mkdir -p output
+          mv r-patched.img "output/${{ inputs.target_image }}.img"
+          cp -f "output/${{ inputs.target_image }}.img" "output/stock-fastbootd-${{ inputs.target_image }}.img"
+          tar -C output -H ustar -cf "output/fastbootd-${{ inputs.target_image }}.tar" "${{ inputs.target_image }}.img"
+          (cd output && md5sum -t "fastbootd-${{ inputs.target_image }}.tar" >> "fastbootd-${{ inputs.target_image }}.tar")
+          mv "output/fastbootd-${{ inputs.target_image }}.tar" "output/fastbootd-${{ inputs.target_image }}.tar.md5"
+          cp -f vbmeta_disabled_R.tar output/vbmeta_disabled_R.tar
+          (cd output && sha256sum * > sha256sums.txt)
+          ls -lh output/
+
+      - name: Upload patched artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: stock-fastbootd-${{ inputs.target_image }}-${{ github.run_number }}
+          path: stock-fastbootd/output/
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: ${{ inputs.publish_release }}
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: stock-fastbootd-${{ inputs.target_image }}-${{ github.run_number }}
+          name: Stock Fastbootd (${{ inputs.target_image }}) #${{ github.run_number }}
+          draft: false
+          prerelease: true
+          generate_release_notes: true
+          files: |
+            stock-fastbootd/output/fastbootd-${{ inputs.target_image }}.tar.md5
+            stock-fastbootd/output/stock-fastbootd-${{ inputs.target_image }}.img
+            stock-fastbootd/output/vbmeta_disabled_R.tar
+            stock-fastbootd/output/sha256sums.txt
