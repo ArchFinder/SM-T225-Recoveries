@@ -1,4 +1,4 @@
-name: stock fastbootd
+name: Build Patched-Stock (SM-T225 / gta7lite)
 
 on:
   workflow_dispatch:
