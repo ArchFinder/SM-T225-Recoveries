@@ -43,7 +43,7 @@ if [ -d "${GCC_BIN}" ]; then
 fi
 
 clang --version
-aarch64-linux-gnu-gcc --version | head -n 1 || true
+python2 --version || true
 echo "::endgroup::"
 
 echo "::group::Compile kernel (${KERNEL_DEFCONFIG})"
@@ -62,7 +62,7 @@ MAKE_ARGS=(
   OBJDUMP=llvm-objdump
   READELF=llvm-readelf
   STRIP=llvm-strip
-  CROSS_COMPILE=aarch64-linux-gnu-
+  CROSS_COMPILE=aarch64-linux-android-
   CLANG_TRIPLE=aarch64-linux-gnu-
 )
 

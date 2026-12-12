@@ -41,11 +41,10 @@ echo "::endgroup::"
 
 echo "::group::Install build dependencies"
 export DEBIAN_FRONTEND=noninteractive
+sudo dpkg --add-architecture i386
 sudo apt-get update -y
 sudo apt-get install -y --no-install-recommends \
-  adb \
   bc \
-  binutils-aarch64-linux-gnu \
   bison \
   build-essential \
   ca-certificates \
@@ -53,23 +52,26 @@ sudo apt-get install -y --no-install-recommends \
   cpio \
   curl \
   flex \
+  fontconfig \
   g++-multilib \
-  gcc-aarch64-linux-gnu \
   gcc-multilib \
   git \
   gnupg \
   gperf \
   imagemagick \
   kmod \
-  lib32ncurses5-dev \
-  lib32readline-dev \
+  lib32ncurses-dev \
   lib32z1-dev \
+  libc6-dev-i386 \
   libelf-dev \
+  libgl1-mesa-dev \
   liblz4-tool \
+  libncurses-dev \
   libncurses5 \
-  libncurses5-dev \
-  libsdl1.2-dev \
+  libncurses5:i386 \
+  libreadline-dev \
   libssl-dev \
+  libx11-dev \
   libxml2 \
   libxml2-utils \
   lzop \
@@ -77,17 +79,22 @@ sudo apt-get install -y --no-install-recommends \
   patch \
   pngcrush \
   python-is-python3 \
-  python2 \
+  python2.7 \
   python3 \
   rsync \
   schedtool \
   squashfs-tools \
   unzip \
+  x11proto-core-dev \
   xsltproc \
   xz-utils \
   zip \
   zlib1g-dev \
   zstd
+
+if [ ! -e /usr/bin/python2 ] && [ -x /usr/bin/python2.7 ]; then
+  sudo ln -sf /usr/bin/python2.7 /usr/bin/python2
+fi
 
 sudo mkdir -p /usr/local/bin
 sudo curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o /usr/local/bin/repo

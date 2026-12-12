@@ -43,12 +43,12 @@ jobs:
 
     steps:
       - name: Checkout device tree
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Free runner disk space
         uses: jlumbroso/free-disk-space@main
         with:
-          tool-cache: true
+          preinstalled-runtimes: true
           android: true
           dotnet: true
           haskell: true
@@ -109,7 +109,7 @@ jobs:
           ls -lh "${STAGE}"
 
       - name: Upload TWRP build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: TWRP-SM-T225-gta7lite-${{ github.run_number }}
           path: build_artifacts/
