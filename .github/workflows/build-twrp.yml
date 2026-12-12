@@ -89,10 +89,10 @@ jobs:
           cd "${MANIFEST_DIR}"
           export LC_ALL="C"
           export ALLOW_MISSING_DEPENDENCIES=true
-          set +u
+          set +e +u
           source build/envsetup.sh
-          lunch twrp_gta7lite-eng
-          mka recoveryimage
+          lunch twrp_gta7lite-eng || exit 1
+          mka recoveryimage || exit 1
 
       - name: Collect artifacts & checksums
         run: |

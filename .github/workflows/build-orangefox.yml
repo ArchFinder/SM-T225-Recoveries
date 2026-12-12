@@ -115,10 +115,10 @@ jobs:
             export FOX_DRASTIC_SIZE_REDUCTION=1
           fi
           source "${MANIFEST_DIR}/${DEVICE_REL_PATH}/fox_env.sh"
-          set +u
+          set +e +u
           source build/envsetup.sh
-          lunch twrp_gta7lite-eng
-          mka adbd recoveryimage
+          lunch twrp_gta7lite-eng || exit 1
+          mka adbd recoveryimage || exit 1
 
       - name: Collect OrangeFox artifacts & checksums
         run: |
